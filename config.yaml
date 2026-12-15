@@ -1,0 +1,223 @@
+cafeteria:
+  name: "Campus Cafeteria"
+  city: "London"
+  country_code: "GB"
+  currency: GBP
+
+menu_items:
+  - id: M01
+    name: "Pasta"
+    category: "main"
+    ingredients:
+      pasta_kg: 0.020
+      tomato_sauce_kg: 0.050
+    shelf_life_days: 1
+  - id: M02
+    name: "Chicken Curry"
+    category: "main"
+    ingredients:
+      chicken_kg: 0.015
+      curry_sauce_kg: 0.060
+      rice_kg: 0.020
+    shelf_life_days: 1
+  - id: M03
+    name: "Vegetarian Lasagne"
+    category: "main"
+    ingredients:
+      lasagne_sheets_kg: 0.020
+      cheese_kg: 0.030
+      tomato_sauce_kg: 0.050
+    shelf_life_days: 1
+  - id: M04
+    name: "Fish & Chips"
+    category: "main"
+    ingredients:
+      fish_kg: 0.015
+      potatoes_kg: 0.150
+    shelf_life_days: 1
+  - id: M05
+    name: "Beef Burger"
+    category: "main"
+    ingredients:
+      beef_patty: 0.100
+      bun: 0.005
+      lettuce_kg: 0.010
+    shelf_life_days: 1
+  - id: M06
+    name: "Jacket Potato"
+    category: "main"
+    ingredients:
+      potatoes_kg: 0.250
+      butter_kg: 0.010
+    shelf_life_days: 1
+  - id: M07
+    name: "Salad Bowl"
+    category: "main"
+    ingredients:
+      mixed_leaf_kg: 0.050
+      cucumber_kg: 0.020
+    shelf_life_days: 2
+  - id: M08
+    name: "Soup of the Day"
+    category: "main"
+    ingredients:
+      vegetables_kg: 0.080
+      stock_kg: 0.200
+    shelf_life_days: 1
+
+suppliers:
+  - ingredient: "pasta_kg"
+    lead_time_days: 2
+    min_order_kg: 5
+    unit_cost_per_kg: 2.00
+  - ingredient: "tomato_sauce_kg"
+    lead_time_days: 1
+    min_order_kg: 2
+    unit_cost_per_kg: 1.50
+  - ingredient: "chicken_kg"
+    lead_time_days: 2
+    min_order_kg: 5
+    unit_cost_per_kg: 6.00
+  - ingredient: "curry_sauce_kg"
+    lead_time_days: 1
+    min_order_kg: 2
+    unit_cost_per_kg: 2.50
+  - ingredient: "rice_kg"
+    lead_time_days: 2
+    min_order_kg: 5
+    unit_cost_per_kg: 1.20
+  - ingredient: "lasagne_sheets_kg"
+    lead_time_days: 2
+    min_order_kg: 3
+    unit_cost_per_kg: 3.00
+  - ingredient: "cheese_kg"
+    lead_time_days: 3
+    min_order_kg: 3
+    unit_cost_per_kg: 5.00
+  - ingredient: "fish_kg"
+    lead_time_days: 2
+    min_order_kg: 3
+    unit_cost_per_kg: 8.00
+  - ingredient: "potatoes_kg"
+    lead_time_days: 2
+    min_order_kg: 10
+    unit_cost_per_kg: 0.80
+  - ingredient: "beef_patty"
+    lead_time_days: 2
+    min_order_kg: 5
+    unit_cost_per_kg: 7.00
+  - ingredient: "bun"
+    lead_time_days: 2
+    min_order_kg: 10
+    unit_cost_per_kg: 1.00
+  - ingredient: "lettuce_kg"
+    lead_time_days: 1
+    min_order_kg: 2
+    unit_cost_per_kg: 4.00
+  - ingredient: "mixed_leaf_kg"
+    lead_time_days: 1
+    min_order_kg: 2
+    unit_cost_per_kg: 4.00
+  - ingredient: "cucumber_kg"
+    lead_time_days: 1
+    min_order_kg: 2
+    unit_cost_per_kg: 2.00
+  - ingredient: "vegetables_kg"
+    lead_time_days: 2
+    min_order_kg: 5
+    unit_cost_per_kg: 1.50
+  - ingredient: "stock_kg"
+    lead_time_days: 1
+    min_order_kg: 5
+    unit_cost_per_kg: 0.50
+  - ingredient: "butter_kg"
+    lead_time_days: 3
+    min_order_kg: 2
+    unit_cost_per_kg: 4.00
+
+manager_approval_threshold_gbp: 300
+safety_buffer_pct: 0.10
+
+ml:
+  train_start: "2023-05-04"
+  train_end: "2023-12-31"
+  validate_start: "2024-01-01"
+  validate_end: "2024-06-30"
+  test_start: "2025-01-01"
+  test_end: "2025-12-31"
+  covid_stress_test_start: "2020-03-01"
+  covid_stress_test_end: "2020-06-30"
+
+# --- LLM connection ----------------------------------------------------
+llm:
+  provider: "ollama"        # options: openai | anthropic | ollama | mock
+  model: "llama3.2"         # used when provider is ollama/openai
+  api_key: ""               # not needed for ollama
+  base_url: "http://localhost:11434"  # Ollama local endpoint
+  temperature: 0.3
+
+# --- Auto-learning -----------------------------------------------------
+auto_learn:
+  enabled: true             # periodic retraining of the demand model
+  retrain_every_days: 7     # retrain the model every N simulated days
+  min_history_days: 14      # minimum days of history before first retrain
+  model_path: "models/best_model.joblib"
+
+# --- Waste Monitoring & Action (Kitchen Agent extended) ---------------
+waste_action:
+  discount_start_hour: 14           # hour (24h) when last-hour discounts begin
+  max_auto_discount_pct: 30         # largest discount the agent can auto-apply
+  discount_steps: [10, 20, 30]      # discount tiers to try
+  donation_min_portions: 10         # minimum leftover portions to trigger donation
+  ngo_contacts:                     # list of food banks / NGOs
+    - name: "Local Food Bank"
+      contact: "foodbank@example.org"
+      pickup_time: "17:30"
+  repurpose_map:                    # leftover ingredient -> next-day dish
+    rice: "fried rice"
+    pasta: "pasta bake"
+    vegetables: "soup of the day"
+    chicken: "chicken curry"
+    potatoes: "jacket potato"
+
+# --- Autonomy tiers ----------------------------------------------------
+# Decision rules that keep the agents safe and useful.
+autonomy:
+  low_risk:                 # auto-act (no approval)
+    - "log_waste"
+    - "notify_students"
+    - "update_prep_list"
+  medium_risk:              # one-tap approval
+    qty_change_pct: 15      # changing cook qty by more than this %
+    discount_pct: 30        # discount above this % needs approval
+  high_risk:                # manager decides
+    large_order_gbp: 300    # orders above this £
+    menu_change: true       # changing the menu
+    ngo_contact: true       # contacting an NGO / donation
+
+# --- Impact metrics ----------------------------------------------------
+impact:
+  co2_kg_per_kg_food: 2.5   # CO2 equivalent avoided per kg of food saved
+  avg_meal_cost_gbp: 3.0    # value of one saved meal/portion
+  gbp_per_kg_food: 3.0      # saved value per kg of food
+  kg_per_portion: 0.4       # average weight of one cafeteria portion (kg)
+
+# --- Notifications -----------------------------------------------------
+# In-app notifications always work. Add a Telegram bot token/chat id or a
+# generic webhook URL to also push the same messages outside the app.
+notifications:
+  in_app: true
+  telegram_bot_token: ""
+  telegram_chat_id: ""
+  webhook_url: ""
+
+# --- Autopilot ----------------------------------------------------------
+# The AI runs the full daily cycle by itself from cafeteria_sales.csv.
+# Low/medium-risk actions are applied automatically; only high-risk actions
+# wait for a manager click.
+autopilot:
+  enabled: true
+  lookback_weeks: 4          # history used for the same-weekday forecast
+  backtest_days: 14          # days used to estimate forecast confidence
+  auto_approve_medium: true  # discounts / repurposing apply automatically
+  auto_approve_high: false   # donations always wait for a manager

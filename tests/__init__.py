@@ -1,0 +1,1 @@
+"""Smoke tests for the food waste agentic system."""
