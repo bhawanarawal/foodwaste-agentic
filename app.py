@@ -129,7 +129,11 @@ def run_autopilot(force: bool = False) -> dict:
 
 
 if AUTOPILOT_ENABLED and st.session_state.autopilot_result is None:
-    run_autopilot()
+    try:
+        run_autopilot()
+    except Exception as exc:  # noqa: BLE001
+        st.session_state.autopilot_error = str(exc)
+        st.session_state.autopilot_result = None
 
 
 # ---------------------------------------------------------------------------
@@ -1318,6 +1322,16 @@ st.markdown(
        if pending_escalations(ap_result) else ":green-badge[Nothing waiting]")
 )
 st.caption("Less waste, lower cost, zero busywork — the AI runs the day and asks you only for high-risk calls.")
+
+# Show error if autopilot failed (e.g. missing data file on Streamlit Cloud)
+if st.session_state.get("autopilot_error"):
+    st.error(
+        "⚠️ **AI cycle couldn't start — data file not found.**\n\n"
+        "The app needs your sales data to run the AI agents. "
+        "Please upload your `cafeteria_sales.csv` to `data/raw/` in your GitHub repo, "
+        "or use the **Daily Waste Log** tab to enter data manually.\n\n"
+        f"Error: {st.session_state.autopilot_error}"
+    )
 
 render_sidebar()
 
