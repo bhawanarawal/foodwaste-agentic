@@ -356,3 +356,9 @@ class DemandPredictor:
         model = joblib.load(path)
         logger.info("Model loaded from %s", path)
         return model
+
+    def predict(self, X: pd.DataFrame, path: str = "models/best_model.joblib") -> np.ndarray:
+        """Make predictions with the trained model (loads from disk if not in memory)."""
+        if self.best_model is None:
+            self.best_model = self.load_model(path)
+        return self.best_model.predict(X)

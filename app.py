@@ -1,4 +1,4 @@
-"""Kitchen AI — Food waste decision support for cafeterias (real data)."""
+﻿"""Kitchen AI — Food waste decision support for cafeterias (real data)."""
 
 from __future__ import annotations
 
@@ -291,34 +291,6 @@ def pending_escalations(ap_result: dict | None) -> list[dict]:
 def render_sidebar() -> None:
     with st.sidebar:
         st.markdown("## :material/ramen_dining: Kitchen AI")
-        st.caption("Food-waste copilot")
-
-        st.divider()
-
-        st.caption("AUTOPILOT")
-        ap_on = st.toggle(
-            "Run the day automatically",
-            value=AUTOPILOT_ENABLED,
-            key="autopilot_toggle",
-            help="The AI forecasts, builds prep/orders and approves low/medium-risk actions by itself.",
-        )
-        st.session_state.autopilot_on = ap_on
-        if ap_on:
-            st.caption(":green-badge[On] The AI plans, reconciles and decides.")
-        else:
-            st.caption(":gray-badge[Paused] You drive every step.")
-
-        if st.button("Run autopilot now", icon=":material/bolt:", type="primary", width="stretch"):
-            run_autopilot(force=True)
-            st.toast("Autopilot re-ran the full cycle")
-            st.rerun()
-
-        ap_result = st.session_state.autopilot_result
-        if ap_result:
-            st.caption(
-                f"Last sync: reconciled **{ap_result.get('reconcile_date')}** · "
-                f"planned **{ap_result.get('plan_date')}**"
-            )
 
         st.divider()
 
@@ -340,67 +312,12 @@ def render_sidebar() -> None:
             help="Extra portions cooked just in case.",
         )
 
-        dishes = list(st.session_state.menu_mix.keys()) or [m["name"] for m in menu_items_cfg]
-        mix_version = int(st.session_state.get("mix_version", 0))
-        with st.expander("Menu mix (advanced)", expanded=False):
-            st.caption("AI demand share per dish — must total 100%.")
-            mix_cols = st.columns(2)
-            new_mix = {}
-            for i, dish in enumerate(dishes):
-                with mix_cols[i % 2]:
-                    new_mix[dish] = st.number_input(
-                        dish,
-                        min_value=0,
-                        max_value=100,
-                        value=int(st.session_state.menu_mix.get(dish, 0)),
-                        step=1,
-                        key=f"mix_{dish}_{mix_version}",
-                    )
-            allocated = sum(new_mix.values())
-            if allocated == 100:
-                st.caption(f":green-badge[{allocated}%] allocated")
-                st.session_state.menu_mix = new_mix
-            else:
-                st.error(f"Totals {allocated}% — adjust to 100%.")
-
-        with st.expander("Advanced", expanded=False):
-            mode = st.segmented_control(
-                "AI decision style",
-                options=["Review everything", "Auto-approve small items", "Manual"],
-                default="Review everything",
-                key="mode_control",
-            )
-            mode_map = {
-                "Review everything": "review",
-                "Auto-approve small items": "auto_small",
-                "Manual": "manual",
-            }
-            st.session_state.mode = mode_map.get(mode, "review")
-
-            if st.button("Generate today's plan", icon=":material/play_arrow:", width="stretch"):
-                generate_plan_from_controls()
-                st.toast("Plan generated from real forecast + recipes")
-                st.rerun()
-            if st.button("Accept all AI suggestions", icon=":material/check_circle:", width="stretch"):
-                st.session_state.ai_plan_locked = True
-                st.session_state.decisions.append(
-                    {
-                        "time": datetime.now().strftime("%H:%M"),
-                        "action": "Accepted all AI prep and order suggestions",
-                    }
-                )
-                st.toast("All AI suggestions accepted")
-                st.rerun()
-            if st.button("Reset today", icon=":material/refresh:", width="stretch"):
-                for k, v in DEFAULTS.items():
-                    st.session_state[k] = v
-                st.session_state.mix_version = int(st.session_state.get("mix_version", 0)) + 1
-                st.session_state.messages = []
-                st.toast("Reset to defaults")
-                st.rerun()
+        if st.button("Generate today's plan", icon=":material/play_arrow:", width="stretch"):
+            generate_plan_from_controls()
+            st.toast("Plan generated from real forecast + recipes")
+            st.rerun()
 
 
-# ---------------------------------------------------------------------------
 # TODAY — the command centre: what the AI did, what needs you, the plan.
 # ---------------------------------------------------------------------------
 def render_today() -> None:
@@ -434,17 +351,6 @@ def render_today() -> None:
                 )
             with c4:
                 st.metric("Needs you", len(pending), "high-risk", delta_color="off")
-            if ap_result.get("already_ran"):
-                st.caption(
-                    f"Reconciled **{ap_result.get('reconcile_date')}** from real sales data — "
-                    "this run is saved and re-runs automatically when new data arrives."
-                )
-            else:
-                st.caption(
-                    f"Autopilot ran on page load and reconciled **{ap_result.get('reconcile_date')}** "
-                    f"from real sales data — {ap_result.get('waste_portions', 0):.0f} leftover portions "
-                    f"(£{ap_result.get('waste_gbp', 0):.0f}) logged automatically."
-                )
     else:
         st.info(
             "Autopilot is paused. Turn it on in the sidebar or click **Run autopilot now**.",
@@ -758,315 +664,33 @@ def render_today() -> None:
         else:
             st.warning("Enter at least one dish.")
 
-    # View today's logged entries
-    st.subheader("Today's Entries", icon=":material/history:")
-    if st.session_state.today_log_saved and st.session_state.today_log_entries:
-        payload = st.session_state.today_log_entries
-        rows = []
-        total_waste = 0
-        total_cost = 0
-        for item, e in payload.items():
-            waste_pct = (e["waste"] / e["prepared"] * 100) if e["prepared"] else 0
-            total_waste += e["waste"]
-            total_cost += e["waste_gbp"]
-            rows.append({
-                "Dish": item,
-                "Prepared": int(e["prepared"]),
-                "Sold": int(e["actual"]),
-                "Wasted": int(e["waste"]),
-                "Waste %": f"{waste_pct:.0f}%",
-                "Cost": f"£{e['waste_gbp']:.0f}",
-            })
-        st.write(pd.DataFrame(rows).to_html(escape=False, index=False), unsafe_allow_html=True)
-        st.markdown(f"**Total wasted today: {int(total_waste)} portions (£{total_cost:.0f})**")
-    else:
-        st.info("No entries logged yet for today.")
 
-    # ------------------------------------------------------------------
-    # Order Inventory — check stock and order more ingredients
-    # ------------------------------------------------------------------
-    st.subheader("Order Inventory", icon=":material/local_shipping:")
-    st.caption("Check current stock levels and order ingredients from suppliers.")
-
-    inventory = kitchen.get_inventory() or {}
-    suppliers = cfg.get("suppliers", [])
-
-    if inventory:
-        # Build order suggestions from current stock + suppliers
-        order_rows = []
-        for ing_name, stock_kg in inventory.items():
-            # Find supplier info for this ingredient
-            sup_info = next((s for s in suppliers if s["ingredient"] == ing_name), None)
-            min_order = sup_info["min_order_kg"] if sup_info else 5
-            unit_cost = sup_info["unit_cost_per_kg"] if sup_info else 2.0
-            lead_time = sup_info["lead_time_days"] if sup_info else 2
-
-            # Suggest order if stock is low (below 10kg)
-            suggested = max(0, min_order - stock_kg) if stock_kg < 10 else 0
-            est_cost = suggested * unit_cost
-
-            order_rows.append({
-                "Ingredient": ing_name,
-                "Current Stock (kg)": round(stock_kg, 1),
-                "Min Order (kg)": min_order,
-                "Suggested Order (kg)": round(suggested, 1),
-                "Unit Cost (£/kg)": unit_cost,
-                "Est. Cost (£)": round(est_cost, 2),
-                "Lead Time (days)": lead_time,
-                "Order?": suggested > 0,
-            })
-
-        order_df = pd.DataFrame(order_rows)
-        edited_orders = st.data_editor(
-            order_df,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "Ingredient": st.column_config.TextColumn("Ingredient", pinned=True),
-                "Current Stock (kg)": st.column_config.NumberColumn(disabled=True, format="%.1f"),
-                "Min Order (kg)": st.column_config.NumberColumn(disabled=True),
-                "Suggested Order (kg)": st.column_config.NumberColumn(format="%.1f"),
-                "Unit Cost (£/kg)": st.column_config.NumberColumn(disabled=True, format="£%.2f"),
-                "Est. Cost (£)": st.column_config.NumberColumn(disabled=True, format="£%.2f"),
-                "Lead Time (days)": st.column_config.NumberColumn(disabled=True),
-                "Order?": st.column_config.CheckboxColumn(),
-            },
-            key="inventory_order_editor",
-        )
-
-        o1, o2 = st.columns(2)
-        with o1:
-            if st.button("📦 Send Inventory Orders", type="primary", key="send_inv_orders", width="stretch"):
-                to_order = edited_orders[edited_orders["Order?"] == True]
-                total_cost = float(to_order["Est. Cost (£)"].sum()) if len(to_order) else 0.0
-                total_kg = float(to_order["Suggested Order (kg)"].sum()) if len(to_order) else 0.0
-                # Update inventory with ordered amounts
-                for _, row in to_order.iterrows():
-                    current = inventory.get(row["Ingredient"], 0)
-                    new_stock = current + float(row["Suggested Order (kg)"])
-                    kitchen.set_inventory(row["Ingredient"], new_stock)
-                st.session_state.decisions.append(
-                    {
-                        "time": datetime.now().strftime("%H:%M"),
-                        "action": f"Ordered {len(to_order)} ingredients ({total_kg:.1f} kg, £{total_cost:.0f})",
-                    }
-                )
-                st.toast(f"{len(to_order)} ingredient(s) ordered — £{total_cost:.0f}")
-                st.rerun()
-        with o2:
-            if st.button("❌ Hold all orders", key="hold_inv_orders", width="stretch"):
-                st.warning("Inventory orders held.")
-    else:
-        st.info("No inventory data yet. Run the AI cycle to generate stock levels.")
-
-
-
-
-# ---------------------------------------------------------------------------
-# KITCHEN — checklist, one-tap leftovers, optional manual waste actions.
-# ---------------------------------------------------------------------------
-TIER_BADGE = {
-    "low": ":green-badge[Low risk · auto]",
-    "medium": ":orange-badge[Medium · one-tap]",
-    "high": ":red-badge[High risk · manager]",
-}
-
-
-def render_kitchen() -> None:
-    st.subheader("Kitchen checklist", icon=":material/checklist:")
-    prep = st.session_state.get("prep_list")
-    if prep is None or len(prep) == 0:
-        st.info("No prep list yet — run the autopilot or generate a plan in the sidebar.")
-    else:
-        st.caption("Tick each task as it is done. The assistant keeps the plan in sync.")
-        cols = st.columns(2)
-        done_count = 0
-        for i, (_, r) in enumerate(prep.iterrows()):
-            dish = r["menu_item"]
-            qty = int(round(r["prep_qty"]))
-            with cols[i % 2]:
-                if st.checkbox(f"Prep {qty} portions of {dish}", key=f"check_{dish}"):
-                    done_count += 1
-        st.progress(
-            done_count / len(prep),
-            text=f"{done_count} of {len(prep)} tasks done",
-        )
-        if st.button("Save checklist progress", icon=":material/task_alt:"):
-            st.session_state.decisions.append(
-                {
-                    "time": datetime.now().strftime("%H:%M"),
-                    "action": f"Checklist saved ({done_count}/{len(prep)} tasks done)",
-                }
-            )
-            st.toast(f"Checklist saved — {done_count}/{len(prep)} done")
-            st.rerun()
-
-        st.subheader("Leftovers during service", icon=":material/eco:")
-        st.caption(
-            "Tap once per dish when you clear the counter. Optional — the autopilot "
-            "already reconciles leftovers from real sales data."
-        )
-        for _, r in prep.iterrows():
-            dish = r["menu_item"]
-            qty = int(round(r["prep_qty"]))
-            row = st.columns([3, 1, 1, 1], vertical_alignment="center")
-            row[0].markdown(f"**{dish}** · {qty} portions")
-            for j, (label, frac) in enumerate((("Low", 0.05), ("Medium", 0.15), ("High", 0.30))):
-                if row[j + 1].button(label, key=f"tap_{dish}_{label}", width="stretch"):
-                    waste = round(qty * frac)
-                    kitchen.log_leftovers(
-                        datetime.now().strftime("%Y-%m-%d"),
-                        {
-                            dish: {
-                                "prepared": qty,
-                                "actual": qty - waste,
-                                "waste": waste,
-                                "waste_gbp": float(waste),
-                                "reason": f"Quick tap: {label}",
-                            }
-                        },
-                    )
-                    st.session_state.decisions.append(
-                        {
-                            "time": datetime.now().strftime("%H:%M"),
-                            "action": f"Logged {waste} leftover portions of {dish} ({label})",
-                        }
-                    )
-                    st.toast(f"Logged {waste} leftover portions of {dish}")
-                    st.rerun()
-
-    st.subheader("Waste actions", icon=":material/auto_awesome:")
-    with st.expander("Log leftovers by hand (optional)", expanded=False):
-        leftover_source = []
-        prep_map: dict[str, int] = {}
-        if st.session_state.prep_list is not None and len(st.session_state.prep_list) > 0:
-            prep_map = {
-                r["menu_item"]: int(round(r["prep_qty"]))
-                for _, r in st.session_state.prep_list.iterrows()
-            }
-            leftover_source = list(prep_map)
-        elif st.session_state.inventory:
-            leftover_source = list(st.session_state.inventory)
-
-        if not leftover_source:
-            st.caption("Run the autopilot first — there is no plan to log leftovers against.")
-        else:
-            leftover_df = pd.DataFrame(
-                {
-                    "Dish": leftover_source,
-                    "Prepared": [prep_map.get(item, 0) for item in leftover_source],
-                    "Left over": [0 for _ in leftover_source],
-                }
-            )
-            edited_left = st.data_editor(
-                leftover_df,
-                hide_index=True,
-                width="stretch",
-                column_config={
-                    "Dish": st.column_config.TextColumn("Dish", disabled=True, pinned=True),
-                    "Prepared": st.column_config.NumberColumn(disabled=True),
-                    "Left over": st.column_config.NumberColumn(min_value=0, help="Portions not served"),
-                },
-                key="leftover_editor",
-            )
-            if st.button("Log & propose actions", icon=":material/save:", type="primary"):
-                payload = {
-                    row["Dish"]: {
-                        "prepared": int(row["Prepared"]),
-                        "actual": max(0, int(row["Prepared"]) - int(row["Left over"])),
-                        "waste": int(row["Left over"]),
-                        "waste_gbp": float(row["Left over"]),
-                        "reason": "Manual leftover log",
-                    }
-                    for _, row in edited_left.iterrows()
-                    if int(row["Left over"]) > 0
-                }
-                if payload:
-                    kitchen.log_leftovers(datetime.now().strftime("%Y-%m-%d"), payload)
-                total_waste = sum(v["waste"] for v in payload.values())
-                st.session_state.decisions.append(
-                    {
-                        "time": datetime.now().strftime("%H:%M"),
-                        "action": f"Logged leftovers: {total_waste} total portions",
-                    }
-                )
-                st.session_state.last_leftovers = payload
-                st.toast(f"{total_waste} portions logged")
-                st.rerun()
-
-    leftovers = st.session_state.get("last_leftovers", {})
-    if leftovers and any(v.get("waste", 0) > 0 for v in leftovers.values()):
-        approved_keys = {
-            (d["action"], d["item"])
-            for d in kitchen.decision_log(100)
-            if d["decision"] == "approved"
-        }
-
-        def proposal_row(prop: dict, kind: str, label: str) -> None:
-            left, right = st.columns([4, 1], vertical_alignment="center")
-            with left:
-                st.markdown(
-                    f"{TIER_BADGE.get(prop.get('tier'), '')} "
-                    f"**{kind}: {prop.get('ingredient')}** — {prop.get('reason', '')}"
-                )
-            with right:
-                if st.button(label, key=f"{kind.lower()}_{prop.get('ingredient')}", width="stretch"):
-                    kitchen.decide(prop, "approved", "manager")
-                    st.session_state.decisions.append(
-                        {
-                            "time": datetime.now().strftime("%H:%M"),
-                            "action": f"Approved {kind.lower()}: {prop.get('ingredient')}",
-                        }
-                    )
-                    st.toast(f"{kind} approved")
-                    st.rerun()
-
-        st.caption("**Suggested actions for the leftovers you logged**")
-        for prop in kitchen.propose_donation(leftovers):
-            if (prop["action_type"], prop["ingredient"]) not in approved_keys:
-                proposal_row(prop, "Donate", f"Approve donation — {prop['ingredient']}")
-        for prop in kitchen.suggest_repurpose(leftovers):
-            if (prop["action_type"], prop["ingredient"]) not in approved_keys:
-                proposal_row(prop, "Repurpose", f"Approve repurpose — {prop['ingredient']}")
-        surplus_source = {
-            item: float(qty.get("waste", 0))
-            for item, qty in leftovers.items()
-            if qty.get("waste", 0) > 0
-        }
-        surplus = kitchen.detect_surplus(surplus_source, {}, 15)  # assume 3pm
-        for prop in kitchen.propose_discounts(surplus):
-            if (prop["action_type"], prop["ingredient"]) not in approved_keys:
-                proposal_row(
-                    prop,
-                    "Discount",
-                    f"Approve {prop['proposed_discount_pct']}% off — {prop['ingredient']}",
-                )
 
 
 # ---------------------------------------------------------------------------
 # STUDENTS — menu, flash deals, pre-orders, points, voting.
 # ---------------------------------------------------------------------------
-def render_students() -> None:
-    st.subheader("Student menu & Waste Hero", icon=":material/school:")
-    st.caption("Live menu, flash deals and pre-orders — students see exactly what the AI planned.")
+def render_customers() -> None:
+    st.subheader("Today's menu & flash deals", icon=":material/school:")
+    st.caption("Live menu, flash deals and pre-orders — see what the kitchen AI planned for today.")
 
     top = st.columns([3, 1], vertical_alignment="bottom")
     with top[0]:
-        student_name = st.text_input(
+        customer_name = st.text_input(
             "Your name",
             key="student_name",
             placeholder="e.g. Alex",
             help="Used for pre-orders, points and votes.",
         )
     with top[1]:
-        if student_name:
+        if customer_name:
             st.metric(
-                "Waste Hero points",
-                kitchen.student_total(student_name),
+                "Rewards points",
+                kitchen.student_total(customer_name),
                 border=True,
             )
         else:
-            st.caption("Enter your name to start earning points.")
+            st.caption("Enter your name to start earning rewards.")
 
     deals = kitchen.todays_deals()
     if deals:
@@ -1081,10 +705,10 @@ def render_students() -> None:
                     if st.button(
                         f"Claim {deal['item']}",
                         key=f"claim_deal_{i}",
-                        disabled=not student_name,
+                        disabled=not customer_name,
                         width="stretch",
                     ):
-                        pts = kitchen.add_points(student_name, 5, f"Claimed {deal['item']} deal")
+                        pts = kitchen.add_points(customer_name, 5, f"Claimed {deal['item']} deal")
                         st.toast(f"Deal claimed — you now have {pts} points")
                         st.rerun()
     else:
@@ -1120,59 +744,19 @@ def render_students() -> None:
                 if st.button(
                     "I'm coming",
                     key=f"preorder_{row['item']}",
-                    disabled=(not student_name or left <= 0),
+                    disabled=(not customer_name or left <= 0),
                     width="stretch",
                 ):
-                    res = kitchen.log_preorder(student_name, row["item"])
+                    res = kitchen.log_preorder(customer_name, row["item"])
                     st.toast(f"Pre-ordered {row['item']} — {res['points']} points")
                     st.rerun()
 
-    if student_name:
-        last = kitchen.last_preorder(student_name)
+    if customer_name:
+        last = kitchen.last_preorder(customer_name)
         if last:
             st.caption(f"Welcome back! Last time you pre-ordered **{last['menu_item']}**.")
 
-    board = kitchen.leaderboard()
-    if board:
-        with st.expander("Waste Hero leaderboard", expanded=False):
-            st.dataframe(
-                pd.DataFrame(board).rename(columns={"student": "Student", "points": "Points"}),
-                hide_index=True,
-                width="stretch",
-            )
-
-    st.markdown("**Vote for tomorrow's menu**")
-    vote_options = list(st.session_state.menu_mix.keys())
-    if student_name and vote_options:
-        vote_counts = kitchen.vote_counts()
-        vote_left, vote_right = st.columns([2, 3])
-        with vote_left:
-            choice = st.selectbox(
-                "Pick a dish",
-                options=vote_options,
-                index=None,
-                placeholder="Choose a dish…",
-                label_visibility="collapsed",
-            )
-            if st.button("Cast vote", icon=":material/how_to_vote:", disabled=choice is None):
-                kitchen.vote_menu(student_name, choice)
-                st.toast(f"Voted for {choice} (+3 points)")
-                st.rerun()
-        with vote_right:
-            if vote_counts:
-                st.bar_chart(pd.DataFrame(
-                    {"Votes": [vote_counts.get(d, 0) for d in vote_options]},
-                    index=vote_options,
-                ))
-            else:
-                st.caption("No votes yet — be the first.")
-        st.caption("Votes are blended into tomorrow's demand mix before forecasting.")
-    else:
-        st.caption("Enter your name to vote on tomorrow's menu.")
-
-
-# ---------------------------------------------------------------------------
-# INSIGHTS — weekly report, notifications, decision log.
+    # INSIGHTS — weekly report, notifications, decision log.
 # ---------------------------------------------------------------------------
 def render_insights() -> None:
     st.subheader("Weekly report", icon=":material/assessment:")
@@ -1199,19 +783,6 @@ def render_insights() -> None:
             mime="text/plain",
             icon=":material/download:",
         )
-
-    st.subheader("Notifications", icon=":material/notifications:")
-    notifications = kitchen.get_notifications(limit=8)
-    if notifications:
-        with st.container(border=True):
-            for n in notifications:
-                when = (n["created_at"] or "")[:16].replace("T", " ")
-                status = "" if n["status"] == "sent" else f" · {n['status']}"
-                st.markdown(
-                    f":gray[{when}] · **{n['channel']}**{status} — {n['message']}"
-                )
-    else:
-        st.caption("No notifications yet. Approving a discount, donation or repurpose sends one automatically.")
 
     st.subheader("Decision log", icon=":material/history:")
     log_tab_yours, log_tab_agent = st.tabs(["Your actions", "Agent decisions (with reasons)"])
@@ -1259,10 +830,6 @@ def render_insights() -> None:
 # ---------------------------------------------------------------------------
 def render_chat() -> None:
     st.subheader("Ask the AI", icon=":material/chat:")
-    st.caption(
-        "Grounded in your live database. Ask about waste, orders or the forecast — "
-        "or tell it about a change and it replans."
-    )
 
     prompt = None
     if not st.session_state.messages:
@@ -1285,13 +852,13 @@ def render_chat() -> None:
             ):
                 st.write(msg["content"])
 
-    typed = st.chat_input("Ask about waste, orders, or say 'we have 50 extra people at 1pm'…")
+    typed = st.chat_input("Ask about waste, orders, or say 'we have 50 extra people at 1pm'...")
     if typed:
         prompt = typed
 
     if prompt:
         st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.spinner("Thinking…"):
+        with st.spinner("Thinking..."):
             delta = _parse_covers_change(prompt)
             if delta is not None:
                 resp = replan_for_change(delta)
@@ -1311,18 +878,7 @@ def render_chat() -> None:
 # ---------------------------------------------------------------------------
 # Header
 # ---------------------------------------------------------------------------
-ap_result = st.session_state.autopilot_result
-ap_on = bool(st.session_state.get("autopilot_on", AUTOPILOT_ENABLED))
 st.title("Kitchen AI", icon=":material/ramen_dining:")
-st.markdown(
-    (":green-badge[Autopilot on] " if ap_on else ":gray-badge[Autopilot paused] ")
-    + ":blue-badge[Real sales data] "
-    + ":violet-badge[3 agents] "
-    + (f":orange-badge[{len(pending_escalations(ap_result))} waiting on you]"
-       if pending_escalations(ap_result) else ":green-badge[Nothing waiting]")
-)
-st.caption("Less waste, lower cost, zero busywork — the AI runs the day and asks you only for high-risk calls.")
-
 # Show error if autopilot failed (e.g. missing data file on Streamlit Cloud)
 if st.session_state.get("autopilot_error"):
     st.error(
@@ -1338,18 +894,19 @@ render_sidebar()
 # ---------------------------------------------------------------------------
 # Main navigation
 # ---------------------------------------------------------------------------
-tab_today, tab_kitchen, tab_students, tab_insights, tab_chat = st.tabs(
-    ["Today", "Kitchen", "Students", "Insights", "Ask AI"]
+tab_today, tab_customers, tab_insights, tab_chat = st.tabs(
+    ["Today", "Customers", "Insights", "Ask AI"]
 )
 with tab_today:
     render_today()
-with tab_kitchen:
-    render_kitchen()
-with tab_students:
-    render_students()
+with tab_customers:
+    render_customers()
 with tab_insights:
     render_insights()
 with tab_chat:
     render_chat()
 
-st.caption("Kitchen AI — the AI does the work, you make the calls. Less waste, lower cost.")
+
+
+
+
