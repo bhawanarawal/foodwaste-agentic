@@ -42,6 +42,13 @@ class KitchenAgent:
         if "tier" not in existing:
             conn.execute("ALTER TABLE waste_actions ADD COLUMN tier TEXT")
             conn.commit()
+
+        # Inventory date tracking migration
+        inv_cols = {row[1] for row in conn.execute("PRAGMA table_info(inventory)").fetchall()}
+        if "date_added" not in inv_cols:
+            conn.execute("ALTER TABLE inventory ADD COLUMN date_added TEXT")
+            conn.execute("UPDATE inventory SET date_added = last_updated WHERE date_added IS NULL")
+            conn.commit()
         conn.close()
 
     # ------------------------------------------------------------------
@@ -155,17 +162,42 @@ class KitchenAgent:
         conn.close()
         return rows
 
-    def set_inventory(self, ingredient: str, qty_kg: float) -> None:
+    def get_inventory_detailed(self) -> dict[str, dict]:
+        """Return inventory with stock and date_added for real expiry tracking."""
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.execute("SELECT ingredient, current_stock_kg, date_added FROM inventory")
+        rows = {}
+        for r in cur.fetchall():
+            rows[r[0]] = {
+                "stock": r[1],
+                "date_added": r[2] if r[2] else datetime.now().strftime("%Y-%m-%d"),
+            }
+        conn.close()
+        return rows
+
+    def set_inventory(self, ingredient: str, qty_kg: float, date_added: str | None = None) -> None:
+        today = datetime.now().strftime("%Y-%m-%d")
+        if date_added is None:
+            date_added = today
         conn = sqlite3.connect(self.db_path)
         conn.execute(
             """
-            INSERT INTO inventory (ingredient, current_stock_kg, last_updated)
-            VALUES (?, ?, ?)
+            INSERT INTO inventory (ingredient, current_stock_kg, last_updated, date_added)
+            VALUES (?, ?, ?, ?)
             ON CONFLICT(ingredient) DO UPDATE SET
                 current_stock_kg = ?,
-                last_updated = ?
+                last_updated = ?,
+                date_added = ?
             """,
-            (ingredient, qty_kg, datetime.now().isoformat(), qty_kg, datetime.now().isoformat()),
+            (
+                ingredient,
+                qty_kg,
+                today,
+                date_added,
+                qty_kg,
+                today,
+                date_added,
+            ),
         )
         conn.commit()
         conn.close()
@@ -576,7 +608,7 @@ class KitchenAgent:
                 ),
                 None,
             )
-            if match and qty.get("waste", 0) > 0:
+            if match and match.lower() != item.lower() and qty.get("waste", 0) > 0:
                 proposals.append({
                     "action_type": "repurpose",
                     "ingredient": item,
@@ -808,11 +840,12 @@ class KitchenAgent:
         ).fetchone()[0]
         conn.close()
 
-        rescued_kg = float(donate_portions + repurpose_portions) * kg_per_portion + float(discount_kg)
+        rescued_portions_count = float(donate_portions + repurpose_portions)
+        rescued_kg = rescued_portions_count * kg_per_portion + float(discount_kg)
         return {
             "waste_logged_portions": round(float(waste_portions), 1),
             "waste_logged_gbp": round(float(waste_gbp), 2),
-            "rescued_portions": round(float(donate_portions + repurpose_portions + discount_kg), 1),
+            "rescued_portions": round(rescued_portions_count, 1),
             "meals_donated": round(float(donate_portions), 1),
             "kg_saved": round(rescued_kg, 1),
             "gbp_saved": round(rescued_kg * gbp_per_kg, 2),
